@@ -108,7 +108,9 @@ public class CalibrationService {
     private record Scored(HiredCandidate candidate, double similarity) {
     }
 
-    private static double cosine(float[] a, float[] b) {
+    // 下面几个相似度函数是纯函数，改成包可见是为了让单测能直接覆盖；
+    // 它们不依赖任何 Spring 组件，测起来不需要起上下文。
+    static double cosine(float[] a, float[] b) {
         if (a == null || b == null || a.length != b.length) {
             return 0;
         }
@@ -149,14 +151,14 @@ public class CalibrationService {
         return scored.stream().limit(MAX_EXAMPLES).map(Scored::candidate).toList();
     }
 
-    private static double localSimilarity(JsonNode a, JsonNode b) {
+    static double localSimilarity(JsonNode a, JsonNode b) {
         double skill = jaccard(skillsOf(a), skillsOf(b));
         double exp = expProximity(yearsOf(a), yearsOf(b));
         double edu = eduMatch(degreeOf(a), degreeOf(b));
         return 0.6 * skill + 0.25 * exp + 0.15 * edu;
     }
 
-    private static double jaccard(Set<String> a, Set<String> b) {
+    static double jaccard(Set<String> a, Set<String> b) {
         if (a.isEmpty() && b.isEmpty()) {
             return 0;
         }
@@ -167,7 +169,7 @@ public class CalibrationService {
         return union.isEmpty() ? 0 : (double) inter.size() / union.size();
     }
 
-    private static double expProximity(Double a, Double b) {
+    static double expProximity(Double a, Double b) {
         if (a == null || b == null) {
             return 0;
         }
@@ -175,7 +177,7 @@ public class CalibrationService {
         return Math.max(0, 1 - gap / Math.max(5, Math.max(a, b)));
     }
 
-    private static double eduMatch(String a, String b) {
+    static double eduMatch(String a, String b) {
         if (a == null || b == null) {
             return 0;
         }
