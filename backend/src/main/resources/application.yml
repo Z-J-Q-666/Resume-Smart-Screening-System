@@ -88,6 +88,10 @@ app:
     # 语义分回答"方向对不对"，规则分回答"这个人够不够"，两者不该混成一个排序键。
     match-high-threshold: 70
     match-partial-threshold: 50
+  # 鉴权：JWT 无状态认证。密钥必须用环境变量注入，默认值只供本地开发
+  auth:
+    jwt-secret: ${JWT_SECRET:resume-screening-local-dev-secret-change-me-2026}
+    jwt-ttl-hours: ${JWT_TTL_HOURS:8}
 
 logging:
   level:

@@ -15,6 +15,14 @@ public enum ErrorCode {
     MUST_SKILL_EMPTY(1005, 400, "必备技能不能为空"),
     TOO_MANY_REQUESTS(1006, 429, "上传过于频繁，请稍后再试"),
     BAD_REQUEST(1007, 400, "请求参数不合法"),
+
+    // 鉴权相关：前端按 code 判断是"去登录"还是"提示无权限"
+    UNAUTHORIZED(1401, 401, "未登录或登录已过期"),
+    FORBIDDEN(1403, 403, "没有权限执行该操作"),
+    BAD_CREDENTIALS(1402, 401, "用户名或密码错误"),
+    /** 改密码时原密码填错。和登录失败分开，前端才能提示到正确的字段上 */
+    WRONG_OLD_PASSWORD(1411, 400, "原密码不正确"),
+
     INTERNAL(1500, 500, "服务内部错误"),
 
     // AI 侧错误，透传自 Python 服务

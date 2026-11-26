@@ -2,12 +2,12 @@ package com.resume.screening.controller;
 
 import com.resume.screening.common.ApiResponse;
 import com.resume.screening.dto.Views;
+import com.resume.screening.security.CurrentUser;
 import com.resume.screening.service.ResumeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -27,17 +27,14 @@ public class ResumeController {
     private final ResumeService resumeService;
 
     @PostMapping
-    public ApiResponse<Views.UploadResult> upload(
-            @RequestPart("file") MultipartFile file,
-            @RequestHeader(value = "X-User-Id", defaultValue = "hr") String userId) {
-        return ApiResponse.ok(resumeService.upload(file, userId));
+    public ApiResponse<Views.UploadResult> upload(@RequestPart("file") MultipartFile file) {
+        // 限流按真实登录用户隔离。以前读 X-User-Id 头，改个头就能绕过限流
+        return ApiResponse.ok(resumeService.upload(file, CurrentUser.username()));
     }
 
     @PostMapping("/batch")
-    public ApiResponse<List<Views.BatchItem>> batchUpload(
-            @RequestPart("files") List<MultipartFile> files,
-            @RequestHeader(value = "X-User-Id", defaultValue = "hr") String userId) {
-        return ApiResponse.ok(resumeService.batchUpload(files, userId));
+    public ApiResponse<List<Views.BatchItem>> batchUpload(@RequestPart("files") List<MultipartFile> files) {
+        return ApiResponse.ok(resumeService.batchUpload(files, CurrentUser.username()));
     }
 
     @GetMapping

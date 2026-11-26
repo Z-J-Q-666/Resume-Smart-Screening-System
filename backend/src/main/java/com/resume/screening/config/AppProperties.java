@@ -16,6 +16,7 @@ public class AppProperties {
     private Mq mq = new Mq();
     private RateLimit rateLimit = new RateLimit();
     private Score score = new Score();
+    private Auth auth = new Auth();
 
     @Data
     public static class Ai {
@@ -78,5 +79,17 @@ public class AppProperties {
          */
         private int matchHighThreshold = 70;
         private int matchPartialThreshold = 50;
+    }
+
+    @Data
+    public static class Auth {
+        /**
+         * HS256 签名密钥，至少 32 字节。生产必须用环境变量注入，
+         * 这里的默认值只供本地开发——换掉它，所有已签发的 token 立即失效。
+         */
+        private String jwtSecret = "resume-screening-local-dev-secret-change-me-2026";
+
+        /** token 有效期（小时）。HR 一个工作日够用，过期重新登录 */
+        private int jwtTtlHours = 8;
     }
 }

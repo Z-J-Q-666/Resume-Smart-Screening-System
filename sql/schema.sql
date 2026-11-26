@@ -3,12 +3,18 @@
 -- MySQL 8.0+  字符集 utf8mb4
 -- ============================================================
 
+-- 必须显式声明：Docker 官方镜像执行 /docker-entrypoint-initdb.d 下的 .sql 时
+-- 不指定客户端字符集，中文种子数据会被按 latin1 解释，写进库就是乱码
+-- （实测 display_name 变成 "HR ä¸­å‘˜"）。这一行必须在任何中文 INSERT 之前。
+SET NAMES utf8mb4;
+
 CREATE DATABASE IF NOT EXISTS `resume_screening`
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_general_ci;
 
 USE `resume_screening`;
 
+DROP TABLE IF EXISTS `sys_user`;
 DROP TABLE IF EXISTS `job_application`;
 DROP TABLE IF EXISTS `resume`;
 DROP TABLE IF EXISTS `job`;
@@ -129,3 +135,30 @@ CREATE TABLE `resume_embedding` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_resume_model` (`resume_id`, `model`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='简历 profile 向量，用于检索相似的历史录用者';
+
+-- ------------------------------------------------------------
+-- 后台用户：JWT 认证的身份来源。只做认证与角色，不做数据分租
+-- 密码用 BCrypt，任何地方都不存明文
+-- ------------------------------------------------------------
+CREATE TABLE `sys_user` (
+  `id`            BIGINT       NOT NULL AUTO_INCREMENT,
+  `username`      VARCHAR(50)  NOT NULL COMMENT '登录名',
+  `password_hash` CHAR(60)     NOT NULL COMMENT 'BCrypt，$2a$/$2b$ 前缀均可',
+  `display_name`  VARCHAR(50)           DEFAULT NULL COMMENT '显示名',
+  `role`          VARCHAR(16)  NOT NULL DEFAULT 'HR' COMMENT 'ADMIN / HR',
+  `status`        TINYINT      NOT NULL DEFAULT 1 COMMENT '1 启用 0 禁用',
+  `token_version` INT          NOT NULL DEFAULT 0 COMMENT 'token 版本，改密码时 +1 使旧 token 全部失效',
+  `last_login_at` DATETIME              DEFAULT NULL,
+  `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台用户';
+
+-- 种子账号（演示用，上线前必须改密码）
+--   admin / admin123    ADMIN
+--   hr    / hr123456    HR
+INSERT INTO `sys_user` (`username`, `password_hash`, `display_name`, `role`)
+VALUES
+  ('admin', '$2b$10$0tf2w3oHYrViklR/vhYRBeTf4N2urLMDw8pkhOzerXo2nkKwbpHYu', '系统管理员', 'ADMIN'),
+  ('hr',    '$2b$10$0RpivT7dG8ZEXW2UdP1JMeudCjcn1rt09GFPC5FV1Cim7VHfBjYkO', 'HR 专员', 'HR');
