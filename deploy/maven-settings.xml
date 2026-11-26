@@ -1,20 +1,64 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  容器构建专用。只用来加速依赖下载，不影响本地开发。
+  ============================================================================
+  Maven 全局配置（容器构建专用）
 
-  memory 里记过：repo1.maven.org 在本机可达但慢，阿里云镜像稳得多。
-  如果构建环境在外网（GitHub Actions 之类），删掉 build 阶段的 COPY 即可。
+  用途：只给 backend 镜像的构建阶段加速依赖下载，不影响本地开发
+  （本地用的是 ~/.m2/settings.xml，和这个文件无关）。
+
+  怎么被用到的：backend/Dockerfile 里有
+      COPY deploy/maven-settings.xml /root/.m2/settings.xml
+  覆盖掉 Maven 镜像里默认的全局配置。
+
+  为什么需要：repo1.maven.org 在国内很慢，拉一个 Spring Boot 的依赖树
+  可能要十几分钟甚至超时。阿里云镜像同一份依赖通常几十秒。
+
+  如果构建环境本身就在外网（如 GitHub Actions 的海外 runner），
+  删掉 backend/Dockerfile 里那行 COPY 即可，直连官方源反而更快。
+  ============================================================================
 -->
 <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
           xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
                               https://maven.apache.org/xsd/settings-1.0.0.xsd">
+
+  <!--
+    命名空间和 schema 位置。这三行是 Maven settings 文件的固定开头，
+    照抄即可，作用是让 IDE 和 Maven 能做格式校验。
+    settings/1.0.0 是当前通用版本号，不是 Maven 的版本。
+  -->
+
+  <!-- 镜像配置块：把某些远程仓库的请求重定向到另一个地址 -->
   <mirrors>
+
+    <!--
+      一条镜像规则。可以配多条，Maven 会按顺序匹配 mirrorOf。
+    -->
     <mirror>
+
+      <!-- 镜像的唯一标识，随便起，但要和别的 mirror 不重复。
+           报错时会显示这个名字，所以起个能看懂的最好 -->
       <id>aliyun</id>
+
+      <!--
+        作用范围，这是最关键的字段：
+          central     只代理 Maven 中央仓库（本项目用这个）
+          *           代理所有仓库（激进，可能把私有仓库也劫持了）
+          external:*  代理所有外部仓库，但排除 localhost 和 file://
+
+        这里只写 central：项目没有私有仓库，只替换中央仓库最安全。
+      -->
       <mirrorOf>central</mirrorOf>
+
+      <!-- 人类可读的名字，只用于展示，不影响行为 -->
       <name>Aliyun Public</name>
+
+      <!-- 真正的镜像地址。阿里云的 public 聚合仓库同时代理了
+           central、jcenter 等多个上游，国内访问稳定 -->
       <url>https://maven.aliyun.com/repository/public</url>
+
     </mirror>
+
   </mirrors>
+
 </settings>

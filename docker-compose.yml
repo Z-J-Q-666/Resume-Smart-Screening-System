@@ -1,110 +1,257 @@
+# ============================================================================
+# 简历智能筛选系统 · Docker Compose 编排
+#
+# 一条命令拉起 7 个容器：
+#   MySQL / Redis / RocketMQ(namesrv + broker) / 一次性权限修复 / AI 服务 / 后端 / 前端
+#
+# 读法建议：先看「基础设施」理解依赖怎么起，再看「应用」理解它们怎么互相连。
+# 所有 ${VAR:-默认值} 都能在项目根的 .env 里覆盖，改完 docker compose up -d 生效。
+# ============================================================================
+
+# 项目名。它决定三件事：默认网络名（resume-screening_default）、
+# 命名卷名前缀（resume-screening_mysql-data）、以及 compose 的隔离边界。
+# 改这个名字等于换一套全新的网络和卷，旧数据不会自动跟过来。
 name: resume-screening
 
-# 所有服务共用的日志轮转策略，避免跑两天把磁盘写满
+# ---------------------------------------------------------------------------
+# YAML 锚点：在这里定义一次，下面用 *default-logging 引用。
+# 作用是让 7 个服务共用同一份日志配置，而不是复制七遍。
+# 锚点只在当前文件内有效，不是环境变量。
+# ---------------------------------------------------------------------------
 x-logging: &default-logging
+  # 用 Docker 默认的 json-file 驱动，日志就是宿主机上的 JSON 文件
+  # （docker logs 读的就是它）
   driver: json-file
   options:
+    # 单个日志文件最大 10MB，写满即轮转
     max-size: "10m"
+    # 最多保留 3 个历史文件。两者相乘 = 每个容器日志上限 30MB
     max-file: "3"
 
+# ---------------------------------------------------------------------------
+# 所有容器都定义在这里。
+# 服务之间可以直接用「服务名」当主机名互访，例如 backend 连 mysql:3306，
+# 不需要知道任何容器 IP。
+# ---------------------------------------------------------------------------
 services:
-  # ---------------------------------------------------------------- 基础设施
+
+  # ==========================================================================
+  # 基础设施 1/4：MySQL
+  # ==========================================================================
   mysql:
+    # 官方 8.0 镜像。和 sql/schema.sql 里的语法、JSON 列支持对齐
     image: mysql:8.0
+    # 固定容器名，方便直接敲 docker logs rs-mysql / docker exec -it rs-mysql
     container_name: rs-mysql
+    # 除非人为 stop，否则挂了自动拉起；Docker Desktop 重启后也会自动恢复。
+    # 不用 always 是因为手动 stop 调试时不想被它自己拉起来
     restart: unless-stopped
+    # 套用上面定义的日志轮转策略
     logging: *default-logging
+    # 容器首次启动时注入的环境变量，MySQL 镜像会读它们做初始化
     environment:
+      # root 密码。${A:-B} 语义：.env 里有 A 就用 A，没有则用 B
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      # 首次启动时自动建库。注意：只在数据目录为空时执行
       MYSQL_DATABASE: resume_screening
+      # 容器时区。不设的话 NOW() 会比北京时间慢 8 小时
       TZ: Asia/Shanghai
+    # 追加到 mysqld 后面的启动参数，覆盖镜像默认值
     command:
+      # 服务端默认字符集。utf8mb4 才是真四字节，MySQL 的 utf8 是残废的三字节
       - --character-set-server=utf8mb4
+      # 排序规则，不区分大小写，够用且比 unicode_ci 快
       - --collation-server=utf8mb4_general_ci
+      # 服务端默认时区 +08:00，和 TZ 配合保证 DATETIME 落库时间正确
       - --default-time-zone=+08:00
     volumes:
+      # 命名卷挂到数据目录。容器删了数据还在——这是敢随便重建容器的前提
       - mysql-data:/var/lib/mysql
-      # 只在数据目录为空时执行一次；已有数据不会重复跑
+      # 建表脚本。镜像启动时若数据目录为空，会按文件名顺序执行该目录下的 .sql。
+      # :ro 表示只读挂载，容器改不了宿主机文件。
+      # 已经初始化过的库不会重复执行，想重跑必须 docker compose down -v
       - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    # 健康检查：Docker 按下面的规则反复探测，通过才算 healthy
     healthcheck:
+      # $$ 是 compose 的转义写法，传进容器后是 $MYSQL_ROOT_PASSWORD（容器内变量）。
+      # mysqladmin ping 只验证服务能应答，不验证业务表，作为「能连了」的信号足够
       test: ["CMD-SHELL", "mysqladmin ping -h127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      # 每 5 秒探一次
       interval: 5s
+      # 单次探测超过 5 秒算失败
       timeout: 5s
+      # 连续失败 30 次才判定 unhealthy（首次建表较慢，给足余量）
       retries: 30
+      # 容器启动后先等 20 秒再探，避开初始化最忙的阶段
       start_period: 20s
     ports:
+      # 「宿主机端口:容器端口」。左边可由 .env 覆盖——本机 3306 常驻 mysqld 时必须改，
+      # 否则端口冲突直接起不来。右边固定 3306，容器内部和 compose 网络都用它
       - "${MYSQL_PORT:-3306}:3306"
 
+  # ==========================================================================
+  # 基础设施 2/4：Redis
+  # ==========================================================================
   redis:
+    # alpine 版体积小（约 40MB），本项目只用基础 KV 能力，不需要完整发行版
     image: redis:7-alpine
     container_name: rs-redis
     restart: unless-stopped
     logging: *default-logging
-    # 本项目 Redis 只做加速（需求 §3 D3：MySQL 是唯一真相），不落盘
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    # 本项目 Redis 只做加速层（D3：MySQL 是唯一真相），所以不落盘：
+    # 状态缓存、幂等锁、排行榜、限流计数，全都可以从 MySQL 重建
+    command:
+      # 起 redis-server，后面全是它的启动参数
+      - redis-server
+      # --save "" 关掉 RDB 快照（空字符串 = 没有任何自动保存规则）
+      - --save
+      - ""
+      # 关掉 AOF 追加日志，彻底不碰磁盘
+      - --appendonly
+      - "no"
+      # 内存上限 256MB，防止某个 key 漏了 TTL 把宿主机吃满
+      - --maxmemory
+      - 256mb
+      # 达到上限时按 LRU 淘汰最久没用的 key，而不是直接报错拒绝写入
+      - --maxmemory-policy
+      - allkeys-lru
     healthcheck:
+      # redis-cli ping 返回 PONG 即健康
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
     ports:
+      # 同样可被 .env 覆盖，方便本机已有 Redis 时换端口
       - "${REDIS_PORT:-6379}:6379"
 
+  # ==========================================================================
+  # 基础设施 3/4：RocketMQ NameServer
+  # 相当于注册中心，broker 向它报到，客户端向它问「某 topic 在哪个 broker」
+  # ==========================================================================
   rocketmq-namesrv:
+    # 5.3.3 和项目引入的 rocketmq-client 5.3.1 协议兼容
     image: apache/rocketmq:5.3.3
     container_name: rs-mq-namesrv
     restart: unless-stopped
     logging: *default-logging
+    # 镜像里的启动脚本，mqnamesrv 是官方提供的入口
     command: sh mqnamesrv
     environment:
+      # 给 JVM 限内存。默认配置会按宿主机内存算，容器里容易直接撑爆
+      # -Xms 初始堆 / -Xmx 最大堆 / -Xmn 新生代，三者都写死避免浮动
       JAVA_OPT_EXT: "-Xms256m -Xmx256m -Xmn128m"
     ports:
+      # namesrv 的固定端口，客户端和 broker 都连它。
+      # 这个不能改，broker.conf 和 backend 的 MQ_NAMESRV 都写着 9876
       - "9876:9876"
 
+  # ==========================================================================
+  # 基础设施 3.5/4：一次性权限修复容器
+  #
+  # 为什么需要它：命名卷首次创建时属主是 root:root，而 rocketmq 镜像以
+  # uid 3000 运行。broker 写不进 /home/rocketmq/store 就会无限重启
+  # （实测 RestartCount 涨到 13，日志里是 Permission denied / NPE）。
+  # 用这个容器跑一次 chown 就退出。比让 broker 以 root 运行干净得多。
+  # ==========================================================================
+  rocketmq-init:
+    # 借一个已有镜像跑 sh，不需要为它单独构建。python-slim 只是因为它小且一定在
+    image: python:3.10-slim
+    container_name: rs-mq-init
+    # 关键：必须以 root 运行，否则 chown 没权限
+    user: root
+    logging: *default-logging
+    volumes:
+      # 挂到和 broker 同一个卷上，改的就是 broker 要用的那个目录
+      - rocketmq-store:/data
+    # 把卷的属主改成 3000:3000（镜像里 rocketmq 用户的 uid/gid）。
+    # -R 递归，因为卷里可能已经有上一次残留的子目录
+    command: ["sh", "-c", "chown -R 3000:3000 /data"]
+    # 跑完就退出，不要重启。"no" 必须加引号——YAML 会把裸 no 解析成布尔 false
+    restart: "no"
+
+  # ==========================================================================
+  # 基础设施 4/4：RocketMQ Broker
+  # 真正存消息、投递给消费者的角色
+  # ==========================================================================
   rocketmq-broker:
     image: apache/rocketmq:5.3.3
     container_name: rs-mq-broker
     restart: unless-stopped
     logging: *default-logging
     depends_on:
-      - rocketmq-namesrv
-    # 官方镜像没有轻量的健康检查手段，用固定等待换简单可靠
+      # namesrv 只要启动就行，它没有健康检查接口可用
+      rocketmq-namesrv:
+        condition: service_started
+      # init 必须成功跑完（退出码 0）才启动，否则卷权限还是错的
+      rocketmq-init:
+        condition: service_completed_successfully
+    # 官方镜像没有轻量健康检查手段（没有 HTTP 探针），用固定等待换取简单可靠：
+    # 先睡 12 秒等 namesrv 就绪，再启动 broker 并指定 namesrv 地址与配置文件
     command: sh -c "sleep 12 && sh mqbroker -n rocketmq-namesrv:9876 -c /home/rocketmq/broker.conf"
     environment:
+      # broker 比 namesrv 吃内存：默认堆 512MB，新生代 256MB
       JAVA_OPT_EXT: "-Xms512m -Xmx512m -Xmn256m"
     volumes:
+      # 配置文件只读挂载。里面的 brokerIP1 必须是服务名，否则重启后 IP 变化会导致
+      # 客户端连不上（详见 deploy/rocketmq/broker.conf 的注释）
       - ./deploy/rocketmq/broker.conf:/home/rocketmq/broker.conf:ro
+      # 消息持久化目录。挂卷后 broker 重启不丢未消费的消息
       - rocketmq-store:/home/rocketmq/store
     ports:
+      # broker 对外服务端口。客户端从 namesrv 拿到地址后直连这里
       - "10911:10911"
 
-  # ---------------------------------------------------------------- 应用
+  # ==========================================================================
+  # 应用 1/3：AI 服务（Python + FastAPI）
+  # ==========================================================================
   ai-service:
     build:
+      # 构建上下文是项目根，不是 ai-service/。
+      # 因为 Dockerfile 里要 COPY ai-service/app 和 ai-service/resources，
+      # 上下文设成子目录就找不到这些路径
       context: .
+      # 指定用哪个 Dockerfile
       dockerfile: ai-service/Dockerfile
+    # 构建出的镜像名。给了 image 之后，compose 构建完会给它打上这个 tag，
+    # 方便 docker images 里辨认，也方便单独 docker run 调试
     image: resume-screening/ai-service:latest
     container_name: rs-ai
     restart: unless-stopped
     logging: *default-logging
     environment:
+      # LLM 接口地址。默认 DeepSeek 的 OpenAI 兼容端点
       LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      # API Key。这里用 ${VAR:?错误提示} 强制校验：
+      # .env 里没有这个变量时，compose 直接报这段中文并拒绝启动，
+      # 避免带着空 key 跑起来、等到第一次打分才莫名其妙报 2002
       LLM_API_KEY: ${LLM_API_KEY:?LLM_API_KEY 未设置，请复制 .env.docker.example 为 .env 并填写}
+      # 模型名
       LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      # 温度固定 0。语义分要求可复现，同样的输入不该每次给出不同分数
       LLM_TEMPERATURE: "0"
-      # 留空则 Python 侧判定不可用，自动降级为本地相似度检索
+      # 下面三个是向量化服务配置，全部留空。
+      # 留空时 Python 侧判定「不可用」，语义分校准自动降级为本地技能 Jaccard + 年限接近度，
+      # 功能不中断，只是少了「像不像历史录用者」这一层判断
       EMBED_BASE_URL: ${EMBED_BASE_URL:-}
       EMBED_API_KEY: ${EMBED_API_KEY:-}
       EMBED_MODEL: ${EMBED_MODEL:-}
     healthcheck:
+      # 用 Python 自己发一个 HTTP 请求打 /health，200 即健康。
+      # 不用 curl 是因为 slim 镜像里没有 curl
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status==200 else 1)"]
       interval: 10s
       timeout: 5s
       retries: 12
+      # FastAPI 启动 + 加载技能词典约 3-5 秒，给 15 秒缓冲
       start_period: 15s
     ports:
+      # 暴露到宿主机只为调试（看 /health、看 /docs）。生产由 backend 走内网访问
       - "8000:8000"
 
+  # ==========================================================================
+  # 应用 2/3：业务后端（Spring Boot）
+  # ==========================================================================
   backend:
     build:
       context: .
@@ -113,47 +260,96 @@ services:
     container_name: rs-backend
     restart: unless-stopped
     logging: *default-logging
+    # 启动顺序控制。condition 有三种：
+    #   service_started            —— 容器跑起来即可，不关心内部是否就绪
+    #   service_healthy            —— 必须通过 healthcheck
+    #   service_completed_successfully —— 必须正常退出（退出码 0）
     depends_on:
+      # 数据库必须 healthy，否则 Spring 启动时连不上会直接挂
       mysql:
         condition: service_healthy
+      # Redis 同理。虽然业务上 Redis 挂了能降级，但启动阶段连不上会报错刷屏
       redis:
         condition: service_healthy
+      # AI 服务必须 healthy：ApplicationRunner 启动时会比对 prompt 版本，
+      # 连不上会打 WARN（不阻断），但等它健康能少一堆噪音日志
       ai-service:
         condition: service_healthy
-      # broker 就绪没有可靠探针，MqProducer 自带重连，这里只保证启动顺序
+      # broker 没有可靠探针，只能要求「已启动」。
+      # MqProducer 自身带重连逻辑，即使 broker 慢几秒也能自动恢复
       rocketmq-broker:
         condition: service_started
     environment:
-      # 全部走 application.yml 里的 ${} 占位，不依赖 Spring 的 relaxed binding
+      # 全部通过 application.yml 里的 ${} 占位注入，不依赖 Spring 的 relaxed binding。
+      # 原因：app.ai.base-url 这种带连字符的键，映射成环境变量时规则很隐晦，
+      # 写死显式占位符比依赖隐式映射可靠
+      #
+      # JDBC 连接串。主机名 mysql 是服务名，由 compose 内置 DNS 解析成容器 IP。
+      # 参数含义：
+      #   useUnicode + characterEncoding=utf8 —— 中文正确读写
+      #   serverTimezone=Asia/Shanghai        —— 时区对齐，否则时间差 8 小时
+      #   allowPublicKeyRetrieval=true        —— MySQL 8 默认 caching_sha2 认证需要
+      #   useSSL=false                        —— 内网通信，省掉证书开销
+      #   rewriteBatchedStatements=true       —— 批量插入改写成多值 INSERT，快一个量级
       DB_URL: "jdbc:mysql://mysql:3306/resume_screening?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true"
       DB_USER: root
+      # 和 MySQL 服务用同一个变量，改一处两边都变
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456}
+      # Redis 主机名同样走服务名
       REDIS_HOST: redis
+      # 引号不能省：YAML 会把裸 6379 解析成数字，而环境变量必须是字符串
       REDIS_PORT: "6379"
+      # RocketMQ namesrv 地址
       MQ_NAMESRV: rocketmq-namesrv:9876
+      # Python 服务地址，走 compose 内网，不经过宿主机
       AI_BASE_URL: http://ai-service:8000
+      # 上传目录。和下面 volumes 的挂载点必须一致
       UPLOAD_DIR: /data/uploads
+      # JWT 签名密钥。默认值只供本地开发，生产必须在 .env 里覆盖。
+      # 换掉它 = 所有已签发 token 立即失效（应急踢人手段）
+      JWT_SECRET: ${JWT_SECRET:-resume-screening-local-dev-secret-change-me-2026}
+      # token 有效期（小时）。HR 一个工作日够用
+      JWT_TTL_HOURS: ${JWT_TTL_HOURS:-8}
+      # 容器时区，保证日志时间戳是北京时间
       TZ: Asia/Shanghai
     volumes:
+      # 简历 PDF 原件的持久化目录。挂卷后重建容器文件还在
       - upload-data:/data/uploads
     ports:
+      # 暴露给宿主机主要用于调试（curl 接口、直连看 /api/stats/ai）。
+      # 生产环境可以删掉，只让 nginx 通过内网访问
       - "8080:8080"
 
+  # ==========================================================================
+  # 应用 3/3：前端（Vue 构建产物 + Nginx）
+  # ==========================================================================
   frontend:
     build:
       context: .
       dockerfile: frontend/Dockerfile
     image: resume-screening/frontend:latest
+    # 容器名 rs-web，和 rs-backend 区分开
     container_name: rs-web
     restart: unless-stopped
     logging: *default-logging
+    # 这里用列表写法而不是 condition，表示「backend 启动后再起我」，
+    # 但不要求它就绪。因为 nginx 即使后端没准备好也能正常返回页面，
+    # proxy_pass 的连接错误只影响接口调用
     depends_on:
       - backend
     ports:
-      # 只暴露这一个端口就够用：前端和 /api 都走它
+      # 唯一必须对外暴露的端口。前端静态资源和 /api 反代都走它，
+      # 所以用户只需要记 8088 一个地址
       - "${WEB_PORT:-8088}:80"
 
+# ---------------------------------------------------------------------------
+# 命名卷。由 Docker 管理，存放在 WSL2 的虚拟磁盘里，不在项目目录下。
+# 删除方式：docker compose down -v（-v 才会删卷，不加只删容器）
+# ---------------------------------------------------------------------------
 volumes:
+  # MySQL 数据目录。整个库都在这里，删了就没了
   mysql-data:
+  # RocketMQ 消息存储。broker 重启不丢未消费消息靠它
   rocketmq-store:
+  # 简历 PDF 原件
   upload-data:
