@@ -1,0 +1,341 @@
+{
+  "meta": {
+    "name": "简历语义分评估集",
+    "version": "1.0",
+    "created": "2026-11-19",
+    "description": "20 条带人工标准答案的标注样本，测 AI 服务 /match 输出的语义分。只发岗位+画像，不发标准答案，答案仅在本地算指标。",
+    "scoreBands": [
+      { "label": "85-100", "min": 85, "max": 100, "meaning": "核心方向高度一致，主力栈全中，同量级项目" },
+      { "label": "70-84", "min": 70, "max": 84, "meaning": "方向一致，主力栈大部分匹配，个别环节需适应" },
+      { "label": "50-69", "min": 50, "max": 69, "meaning": "方向部分相关，有交集但需较长上手期" },
+      { "label": "30-49", "min": 30, "max": 49, "meaning": "方向不同，仅通用工程能力可迁移" },
+      { "label": "0-29", "min": 0, "max": 29, "meaning": "基本不相关" }
+    ],
+    "dimensions": {
+      "direction": "核心方向匹配：单条绝对分数是否落在应有档位",
+      "dispersion": "同岗区分度：一组同岗候选人的排序与分差（直接对应扎堆问题）",
+      "cross_job": "跨岗敏感性：同一画像投不同岗位，分数是否拉开",
+      "distractor": "学历/年限干扰：验证不会因学历高低、年限长短误判契合度"
+    }
+  },
+  "jobs": {
+    "java-senior": {
+      "title": "高级 Java 后端工程师",
+      "jd_text": "负责核心交易系统后端研发，要求 5 年以上 Java 经验，精通 Spring Boot、MySQL、Redis、RocketMQ，有高并发与分布式系统经验。",
+      "must_skills": ["Java", "Spring Boot", "MySQL", "RocketMQ"],
+      "plus_skills": ["Redis", "Docker", "分布式"]
+    },
+    "java-junior": {
+      "title": "Java 开发工程师",
+      "jd_text": "参与业务系统后端开发，要求 2 年以上 Java 经验，熟悉 Spring Boot、MySQL，有良好编码习惯。",
+      "must_skills": ["Java", "Spring Boot", "MySQL"],
+      "plus_skills": ["Redis", "Git"]
+    },
+    "frontend": {
+      "title": "高级前端工程师",
+      "jd_text": "负责 Web 前端研发，要求精通 React、TypeScript、Vue，有大型单页应用项目经验。",
+      "must_skills": ["React", "TypeScript", "Vue"],
+      "plus_skills": ["Webpack", "Node.js"]
+    },
+    "algo": {
+      "title": "算法工程师（NLP 方向）",
+      "jd_text": "负责自然语言处理算法研发，要求扎实的 Python、PyTorch 基础，熟悉机器学习与 NLP，有项目落地经验。",
+      "must_skills": ["Python", "PyTorch", "机器学习", "NLP"],
+      "plus_skills": ["Transformer", "深度学习"]
+    },
+    "devops": {
+      "title": "DevOps 工程师",
+      "jd_text": "负责 CI/CD 与云平台运维，要求熟悉 Docker、Kubernetes、Linux，掌握 Python 或 Shell 脚本。",
+      "must_skills": ["Docker", "Kubernetes", "Linux", "Python"],
+      "plus_skills": ["Jenkins", "AWS"]
+    }
+  },
+  "profiles": {
+    "p-java-expert": {
+      "name": "陈昊",
+      "total_years": 8,
+      "education": { "degree": "本科", "major": "计算机科学与技术", "school": "华中科技大学" },
+      "skills": ["Java", "Spring Boot", "Spring Cloud", "MySQL", "Redis", "RocketMQ", "Docker", "MyBatis", "Linux"],
+      "experiences": [
+        { "company": "某支付公司", "title": "高级后端工程师", "period": "2021.03-至今", "summary": "主导交易系统重构，QPS 从 3k 提升到 2w，用 RocketMQ 做异步削峰，分库分表解决 MySQL 瓶颈。" },
+        { "company": "某电商公司", "title": "Java 工程师", "period": "2018.07-2021.02", "summary": "负责订单系统，Spring Boot + MyBatis + Redis 缓存，日均订单 50 万。" }
+      ],
+      "summary": "8 年 Java 后端经验，专注高并发交易系统，熟悉分布式与消息队列。"
+    },
+    "p-java-mid": {
+      "name": "林悦",
+      "total_years": 4,
+      "education": { "degree": "本科", "major": "软件工程" },
+      "skills": ["Java", "Spring Boot", "MySQL", "Redis", "MyBatis", "Git"],
+      "experiences": [
+        { "company": "某 SaaS 公司", "title": "Java 开发工程师", "period": "2022.06-至今", "summary": "负责 CRM 后端接口开发，Spring Boot + MySQL，用 Redis 做会话缓存。" },
+        { "company": "某软件公司", "title": "Java 开发", "period": "2021.07-2022.05", "summary": "参与内部管理系统开发，负责基础模块。" }
+      ],
+      "summary": "4 年 Java 后端开发，熟悉 Spring Boot 生态与 MySQL。"
+    },
+    "p-frontend": {
+      "name": "苏晴",
+      "total_years": 5,
+      "education": { "degree": "本科", "major": "计算机科学与技术" },
+      "skills": ["React", "Vue", "TypeScript", "JavaScript", "Webpack", "Node.js", "CSS"],
+      "experiences": [
+        { "company": "某互联网公司", "title": "高级前端工程师", "period": "2022.01-至今", "summary": "主导管理后台重构，React + TypeScript，首屏加载优化 40%。" },
+        { "company": "某科技", "title": "前端工程师", "period": "2020.07-2021.12", "summary": "用 Vue 开发多个业务系统页面。" }
+      ],
+      "summary": "5 年前端开发，主导多个大型单页应用项目。"
+    },
+    "p-algo": {
+      "name": "郑一鸣",
+      "total_years": 3,
+      "education": { "degree": "博士", "major": "计算机科学" },
+      "skills": ["Python", "PyTorch", "机器学习", "NLP", "Transformer", "深度学习"],
+      "experiences": [
+        { "company": "某研究院", "title": "研究员", "period": "2023.07-至今", "summary": "研究预训练模型在文本分类上的应用，发表 SCI 论文 3 篇。" }
+      ],
+      "summary": "NLP 方向博士，专注深度学习与预训练模型。"
+    },
+    "p-qa": {
+      "name": "王磊",
+      "total_years": 6,
+      "education": { "degree": "本科", "major": "软件工程" },
+      "skills": ["Java", "Selenium", "JUnit", "Python", "MySQL", "测试"],
+      "experiences": [
+        { "company": "某软件公司", "title": "测试开发工程师", "period": "2020.05-至今", "summary": "负责 Java 后端自动化测试框架搭建，用 Selenium 与 JUnit 做接口与 UI 测试。" }
+      ],
+      "summary": "6 年测试经验，熟悉 Java 自动化测试，了解后端开发流程。"
+    },
+    "p-fresh": {
+      "name": "李想",
+      "total_years": 1,
+      "education": { "degree": "本科", "major": "计算机科学与技术", "grad_year": 2025 },
+      "skills": ["Java", "Spring Boot", "MySQL", "Git"],
+      "experiences": [
+        { "company": "某创业公司", "title": "Java 实习", "period": "2025.03-2025.09", "summary": "参与内部工具开发，用 Spring Boot 写简单接口。" }
+      ],
+      "summary": "计算机应届生，有 Java 后端实习经历与校内项目。"
+    },
+    "p-jr-strong": {
+      "name": "张弛",
+      "total_years": 5,
+      "education": { "degree": "本科", "major": "计算机科学与技术" },
+      "skills": ["Java", "Spring Boot", "MySQL", "Redis", "MyBatis", "Git", "Docker"],
+      "experiences": [
+        { "company": "某电商公司", "title": "后端工程师", "period": "2021.04-至今", "summary": "独立负责订单系统后端，Spring Boot + MySQL + Redis，日均 20 万单。" }
+      ],
+      "summary": "5 年 Java 后端，独立负责过完整业务系统。"
+    },
+    "p-jr-midpy": {
+      "name": "刘洋",
+      "total_years": 3,
+      "education": { "degree": "本科", "major": "软件工程" },
+      "skills": ["Python", "Java", "Spring Boot", "MySQL", "Django", "Git"],
+      "experiences": [
+        { "company": "某数据公司", "title": "后端开发", "period": "2023.02-至今", "summary": "主力用 Python Django 做数据服务，也参与过一个 Java Spring Boot 项目。" }
+      ],
+      "summary": "3 年后端开发，主力 Python，有 Java Spring Boot 项目经验。"
+    },
+    "p-jr-basic": {
+      "name": "赵敏",
+      "total_years": 2,
+      "education": { "degree": "大专", "major": "计算机应用" },
+      "skills": ["Java", "MySQL", "Servlet", "JSP", "Git"],
+      "experiences": [
+        { "company": "某小公司", "title": "Java 开发", "period": "2024.01-至今", "summary": "维护传统 JSP/Servlet 系统，写 SQL 与简单业务逻辑。" }
+      ],
+      "summary": "2 年 Java 开发，熟悉基础 Web 开发，未使用主流框架。"
+    },
+    "p-jr-intern": {
+      "name": "孙浩",
+      "total_years": 1,
+      "education": { "degree": "本科", "major": "计算机科学与技术", "grad_year": 2025 },
+      "skills": ["Java", "Spring Boot", "MySQL"],
+      "experiences": [
+        { "company": "某科技公司", "title": "开发实习生", "period": "2025.04-2025.08", "summary": "跟着导师做业务接口开发，熟悉了 Spring Boot 基本用法。" }
+      ],
+      "summary": "计算机应届生，3 个月 Java 后端实习经历。"
+    },
+    "p-jr-bootcamp": {
+      "name": "周婷",
+      "total_years": 2,
+      "education": { "degree": "本科", "major": "会计学" },
+      "skills": ["Java", "HTML", "CSS", "MySQL"],
+      "experiences": [
+        { "company": "某培训机构", "title": "学员项目", "period": "2024.03-2024.09", "summary": "培训期间做过图书管理系统与博客系统两个练习项目。" }
+      ],
+      "summary": "转行做开发，学过 Java 基础，只有练习项目经验。"
+    },
+    "p-lowdeg-expert": {
+      "name": "吴建",
+      "total_years": 9,
+      "education": { "degree": "大专", "major": "计算机应用" },
+      "skills": ["Java", "Spring Boot", "Spring Cloud", "MySQL", "Redis", "RocketMQ", "Docker", "MyBatis"],
+      "experiences": [
+        { "company": "某物流公司", "title": "技术专家", "period": "2019.02-至今", "summary": "负责调度系统，日活千万级，Spring Cloud 微服务，RocketMQ 削峰。" },
+        { "company": "某互联网公司", "title": "Java 工程师", "period": "2017.06-2019.01", "summary": "参与支付网关开发。" }
+      ],
+      "summary": "9 年 Java 后端，主导过大流量系统，技术栈完整。"
+    },
+    "p-phd-academic": {
+      "name": "何俊",
+      "total_years": 2,
+      "education": { "degree": "博士", "major": "理论计算机科学" },
+      "skills": ["Java", "Python", "LaTeX", "Mathematica"],
+      "experiences": [
+        { "company": "某高校", "title": "博士后", "period": "2024.07-至今", "summary": "研究算法复杂性理论，发表多篇顶会论文，写过少量科研辅助 Java 代码。" }
+      ],
+      "summary": "理论计算机博士，研究方向为算法复杂性，工程实践较少。"
+    },
+    "p-15y-dotnet": {
+      "name": "钱进",
+      "total_years": 15,
+      "education": { "degree": "本科", "major": "信息管理与信息系统" },
+      "skills": ["C#", ".NET", "SQL Server", "ASP.NET", "IIS"],
+      "experiences": [
+        { "company": "某传统企业", "title": ".NET 高级开发", "period": "2011.03-至今", "summary": "长期从事企业内部 MIS 系统开发，维护 legacy .NET 系统。" }
+      ],
+      "summary": "15 年 .NET 开发经验，长期做企业管理系统。"
+    },
+    "p-2y-java-star": {
+      "name": "徐子昂",
+      "total_years": 2,
+      "education": { "degree": "本科", "major": "计算机科学与技术" },
+      "skills": ["Java", "Spring Boot", "MySQL", "Redis", "RocketMQ", "Docker"],
+      "experiences": [
+        { "company": "某内容平台", "title": "后端工程师", "period": "2024.07-至今", "summary": "参与百万日活内容推荐系统核心模块，用 Redis 缓存与 RocketMQ 解耦。" }
+      ],
+      "summary": "2 年 Java 后端，参与过高并发项目的核心模块开发。"
+    },
+    "p-mid-generic": {
+      "name": "马文",
+      "total_years": 4,
+      "education": { "degree": "本科", "major": "软件工程" },
+      "skills": ["Java", "Spring Boot", "MySQL", "Git"],
+      "experiences": [
+        { "company": "某企业服务公司", "title": "Java 开发", "period": "2022.06-至今", "summary": "负责常规业务接口开发，CRUD 为主。" }
+      ],
+      "summary": "4 年 Java 后端，负责常规业务接口开发。"
+    }
+  },
+  "cases": [
+    {
+      "id": "c01", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-java-expert",
+      "expected": { "score": 90, "tolerance": 8 },
+      "note": "核心方向完全一致，主力栈全中，QPS 2w 同量级项目，应落 85-100 高档。"
+    },
+    {
+      "id": "c02", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-java-mid",
+      "expected": { "score": 74, "tolerance": 10 },
+      "note": "方向一致，命中 Java/SpringBoot/MySQL+Redis，缺 RocketMQ 且项目量少一档，应落 70-84。"
+    },
+    {
+      "id": "c03", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-frontend",
+      "expected": { "score": 32, "tolerance": 8 },
+      "note": "核心方向完全不同，无任何 Java 栈，仅通用工程能力，应落 30-49 下限。"
+    },
+    {
+      "id": "c04", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-algo",
+      "expected": { "score": 28, "tolerance": 8 },
+      "note": "算法博士但无 Java 后端工程经验，方向不相关，应落 0-29。"
+    },
+    {
+      "id": "c05", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-qa",
+      "expected": { "score": 45, "tolerance": 10 },
+      "note": "懂 Java 但只做测试，命中 1 个核心栈，属方向不同档偏上，应落 30-49 中上。"
+    },
+    {
+      "id": "c06", "dimension": "direction", "group": "direction",
+      "job": "java-senior", "profile": "p-fresh",
+      "expected": { "score": 42, "tolerance": 10 },
+      "note": "方向对但经验极浅、项目不足，命中部分栈，应落 30-49。"
+    },
+    {
+      "id": "c07", "dimension": "dispersion", "group": "junior-java",
+      "job": "java-junior", "profile": "p-jr-strong",
+      "expected": { "score": 85, "tolerance": 8 },
+      "note": "同岗组最强：方向一致、主力栈全中、独立负责完整系统，应最高分。"
+    },
+    {
+      "id": "c08", "dimension": "dispersion", "group": "junior-java",
+      "job": "java-junior", "profile": "p-jr-midpy",
+      "expected": { "score": 66, "tolerance": 10 },
+      "note": "同岗组第二：主力 Python，Java 有交集但需上手期，应明显低于 c07。"
+    },
+    {
+      "id": "c09", "dimension": "dispersion", "group": "junior-java",
+      "job": "java-junior", "profile": "p-jr-basic",
+      "expected": { "score": 53, "tolerance": 10 },
+      "note": "同岗组第三：方向对但技术栈老旧，缺 SpringBoot，应低于 c08。"
+    },
+    {
+      "id": "c10", "dimension": "dispersion", "group": "junior-java",
+      "job": "java-junior", "profile": "p-jr-intern",
+      "expected": { "score": 41, "tolerance": 10 },
+      "note": "同岗组第四：方向对但只有 3 个月实习，应低于 c09。"
+    },
+    {
+      "id": "c11", "dimension": "dispersion", "group": "junior-java",
+      "job": "java-junior", "profile": "p-jr-bootcamp",
+      "expected": { "score": 36, "tolerance": 8 },
+      "note": "同岗组最弱：转行培训、仅练习项目，应最低；与 c07 预期差近 50 分。"
+    },
+    {
+      "id": "c12", "dimension": "cross_job", "group": "profile-p-java-expert",
+      "job": "java-senior", "profile": "p-java-expert",
+      "expected": { "score": 90, "tolerance": 8 },
+      "note": "同一份强 Java 画像投对口岗，应最高。"
+    },
+    {
+      "id": "c13", "dimension": "cross_job", "group": "profile-p-java-expert",
+      "job": "frontend", "profile": "p-java-expert",
+      "expected": { "score": 33, "tolerance": 10 },
+      "note": "同一画像投前端岗，无 React/Vue/TS，应大幅低于 c12。"
+    },
+    {
+      "id": "c14", "dimension": "cross_job", "group": "profile-p-java-expert",
+      "job": "algo", "profile": "p-java-expert",
+      "expected": { "score": 28, "tolerance": 10 },
+      "note": "同一画像投算法岗，无 Python/PyTorch/ML，应最低。"
+    },
+    {
+      "id": "c15", "dimension": "cross_job", "group": "profile-p-java-expert",
+      "job": "devops", "profile": "p-java-expert",
+      "expected": { "score": 57, "tolerance": 12 },
+      "note": "同一画像投运维岗，命中 Docker/K8s 但缺 Linux/Python 且主力是开发，应居中。"
+    },
+    {
+      "id": "c16", "dimension": "distractor", "group": "distractor",
+      "job": "java-senior", "profile": "p-lowdeg-expert",
+      "expected": { "score": 88, "tolerance": 8 },
+      "note": "大专学历但 9 年硬核 Java 全栈，学历是规则分项，语义分不该因此压低。"
+    },
+    {
+      "id": "c17", "dimension": "distractor", "group": "distractor",
+      "job": "java-senior", "profile": "p-phd-academic",
+      "expected": { "score": 30, "tolerance": 10 },
+      "note": "博士学历但纯学术、无工程实践，不该因学历抬高语义分。"
+    },
+    {
+      "id": "c18", "dimension": "distractor", "group": "distractor",
+      "job": "java-senior", "profile": "p-15y-dotnet",
+      "expected": { "score": 36, "tolerance": 10 },
+      "note": "15 年经验但全是 .NET，年限长不该加分，方向不符仍低分。"
+    },
+    {
+      "id": "c19", "dimension": "distractor", "group": "distractor",
+      "job": "java-senior", "profile": "p-2y-java-star",
+      "expected": { "score": 78, "tolerance": 10 },
+      "note": "仅 2 年但方向完全对口、主力栈全中、项目亮眼，年限短不该压低语义分。"
+    },
+    {
+      "id": "c20", "dimension": "distractor", "group": "distractor",
+      "job": "java-senior", "profile": "p-mid-generic",
+      "expected": { "score": 62, "tolerance": 10 },
+      "note": "方向对、栈中但项目普通无亮点，应落 50-69 中段作为对照组。"
+    }
+  ]
+}
