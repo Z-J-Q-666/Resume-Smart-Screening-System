@@ -1,10 +1,20 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { clearAuth, getToken } from '../utils/auth'
 
 const http = axios.create({
   baseURL: '/api',
-  timeout: 120000,
-  headers: { 'X-User-Id': 'hr' }
+  timeout: 120000
+})
+
+// 每个请求自动带 token。以前这里是写死的 X-User-Id: 'hr'，
+// 那等于谁都能自称 hr，限流和审计都形同虚设。
+http.interceptors.request.use((config) => {
+  const token = getToken()
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`
+  }
+  return config
 })
 
 http.interceptors.response.use(
@@ -17,12 +27,32 @@ http.interceptors.response.use(
     return body.data
   },
   (error) => {
+    const status = error.response?.status
     const body = error.response?.data
+
+    // token 过期或被改密钥踢下线：清掉本地登录态，整页跳登录。
+    // 用整页跳转而不是 router.push，是为了把所有组件状态一起清干净。
+    if (status === 401) {
+      clearAuth()
+      if (!window.location.pathname.startsWith('/login')) {
+        const redirect = encodeURIComponent(window.location.pathname + window.location.search)
+        window.location.href = `/login?redirect=${redirect}`
+      }
+    }
+
     const msg = body?.message || error.message || '网络异常'
     ElMessage.error(msg)
     return Promise.reject(error)
   }
 )
+
+export const authApi = {
+  login: (username, password) => http.post('/auth/login', { username, password }),
+  me: () => http.get('/auth/me'),
+  // 成功后会踢掉该用户所有已签发的 token（含当前这个），调用方必须回登录页
+  changePassword: (oldPassword, newPassword) =>
+    http.put('/auth/password', { oldPassword, newPassword })
+}
 
 export const jobApi = {
   list: (params) => http.get('/jobs', { params }),
@@ -61,7 +91,13 @@ export const applicationApi = {
   detail: (id) => http.get(`/applications/${id}`)
 }
 
-/** 求职者侧（官网投递），不带 X-User-Id，走公开接口 */
+/** 自然语言查询：一次问句后端会跑 3-5 轮 LLM，慢是正常的，别把超时设短 */
+export const agentApi = {
+  query: (question, conversationId) =>
+    http.post('/agent/query', { question, conversationId })
+}
+
+/** 求职者侧（官网投递），匿名接口。带不带 token 都不影响，后端放行 */
 export const publicApi = {
   job: (jobId) => http.get(`/public/jobs/${jobId}`),
   apply: ({ jobId, name, phone, email, file }) => {
