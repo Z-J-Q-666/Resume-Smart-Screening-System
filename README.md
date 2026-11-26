@@ -82,6 +82,7 @@ v1 的粗分档把它抹平了。
 |---|---|---|
 | 前端 | Vue 3 + Vite + Element Plus + Pinia | 5173 |
 | 业务后端 | Spring Boot 3.2 + MyBatis-Plus + MySQL 8（JDK 17） | 8080 |
+| 鉴权 | Spring Security 6 + JWT（HS256，无状态，服务端不存 session） | — |
 | 缓存 | Redis 7（单机） | 6379 |
 | 消息队列 | RocketMQ 5.3（namesrv + broker） | 9876 / 10911 |
 | AI 服务 | Python 3.10 + FastAPI + LangChain | 8000 |
@@ -95,8 +96,9 @@ v1 的粗分档把它抹平了。
 简历智能筛选系统/
 ├── backend/                  Spring Boot 业务后端
 │   ├── src/main/java/com/resume/screening/
-│   │   ├── controller/       4 个 HR 控制器 + PublicController（求职者侧）
-│   │   ├── service/          岗位 / 简历 / 投递 / 官网投递 四个业务服务
+│   │   ├── controller/       HR 控制器 + PublicController（求职者侧）+ AuthController
+│   │   ├── service/          岗位 / 简历 / 投递 / 官网投递 / 登录
+│   │   ├── security/         JWT 签发校验、认证过滤器、Security 配置
 │   │   ├── match/            规则分计算 + 技能归一化
 │   │   ├── mq/               生产者、两个消费者、对账任务
 │   │   ├── cache/            Redis 状态缓存 / 幂等锁 / 限流 / 排行榜
@@ -113,6 +115,7 @@ v1 的粗分档把它抹平了。
 │   └── .env
 ├── frontend/                 Vue 3 前端
 │   └── src/views/
+│       ├── Login.vue             HR 登录页（公开）
 │       ├── ApplyPage.vue         求职者投递页（公开）
 │       ├── CandidateBoard.vue    HR：候选人看板
 │       ├── JobList.vue           HR：岗位管理 + 投递链接
@@ -130,6 +133,10 @@ v1 的粗分档把它抹平了。
 ```
 
 ## 3. 启动
+
+> **先登录。** 后台接口要 JWT。初始账号：`hr / hr123456`（HR）、`admin / admin123`（管理员）。
+> 已有库先执行 `sql/migration_2026-11-20-auth.sql` 建用户表；全新库直接跑 `schema.sql` 即可。
+> **上线前必须改密码，并把 `JWT_SECRET` 换成随机串**——换密钥会让所有已签发 token 立即失效。
 
 ### 3.0 Docker 一键部署
 
@@ -242,7 +249,21 @@ python scripts/gen_test_resume.py      # 单独生成 1 份测试简历（林嘉
 
 > 公开接口只返回 `{accepted, duplicated, message}`，不带任何主键、分数、投递人数。
 
-**HR 后台**
+**登录**
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/auth/login` | 用户名 + 密码换 token，返回 `{token, tokenType, expiresIn, user}` |
+| GET | `/api/auth/me` | 校验 token 并返回当前用户（前端刷新页面时用） |
+| PUT | `/api/auth/password` | 修改当前用户密码，需带 token；成功后该用户所有 token 立即失效 |
+
+> 除 `/api/auth/login` 与 `/api/public/**` 外，所有接口都要求
+> `Authorization: Bearer <token>`，缺失或过期返回 `401 + code 1401`。
+> token 有效期 8 小时（`app.auth.jwt-ttl-hours`），服务端不存 session。
+> 每个带 token 的请求会用 `token_version` 回查一次用户：**改密码或禁用账号后，旧的 token 立即失效**，
+> 不用等它自然过期。
+
+**HR 后台**（全部需要 Bearer token）
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -266,7 +287,7 @@ python scripts/gen_test_resume.py      # 单独生成 1 份测试简历（林嘉
 | GET | `/api/jobs/{id}/calibration?resumeId=` | 预览：这个人打分时会注入哪几个历史录用者参照 |
 | POST | `/api/agent/query` | 自然语言查询，返回答案 + 工具调用轨迹 |
 
-错误码：`1001` 格式/大小不合法、`1002` 不存在、`1003` 简历未解析完（409）、`1004` 岗位已关闭（409）、`1005` 必备技能为空、`1006` 上传过快（429）、`2001/2002/2003` AI 侧错误。
+错误码：`1001` 格式/大小不合法、`1002` 不存在、`1003` 简历未解析完（409）、`1004` 岗位已关闭（409）、`1005` 必备技能为空、`1006` 上传过快（429）、`1401` 未登录或已过期（401）、`1402` 用户名或密码错误（401）、`1403` 无权限（403）、`2001/2002/2003` AI 侧错误。
 
 候选人看板每行带一个 `matchLevel`，由语义分推导：`HIGH`（≥70）/ `PARTIAL`（≥50）/ `NONE`。
 排序口径是**先分组、组内按综合分倒序**——跨方向时语义分会集体挤在低分区，
@@ -297,6 +318,10 @@ HR 指派 ───────────────────────�
 
 **D5 — Agent 循环放业务侧，AI 服务保持无状态。** HR 可以自然语言提问（"Java 岗分数最高的人差在哪"），模型自己决定调哪个工具、调几次。循环、工具执行、终止判断全在 Java：工具要查库，而 AI 服务刻意不碰数据库。放 Python 就得让 Python 反向回调 Java，链路绕且难排查；放业务侧每轮都能落 trace、能被单测覆盖。上限 5 步——正常 1-3 步收敛，超过说明模型在打转，继续跑只是烧钱。
 
+**D6 — 鉴权只做认证与角色，不做数据分租。** 全公司的岗位和候选人是共享的，硬造 `tenant_id` 只会让每个查询都多一层条件。JWT 里只放用户名、角色、token 版本和过期时间，不放权限点——权限要变就得查库。密码用 BCrypt；用户不存在时也空跑一次哈希再判断，否则"账号存不存在"能靠响应时间枚举出来。所有"谁在操作"都从 `SecurityContext` 取，不再读 `X-User-Id` 请求头——请求头是客户端说了算，改一下就能绕过限流和审计。
+
+无状态 JWT 有个天然缺陷：签发后服务端收不回来。所以每个请求都用 `token_version` 回查一次用户——改密码时版本 +1，禁用账号改 `status`，两者都能让旧 token **立即**作废。代价是每请求一次唯一索引查询；这个量级下，它远比"改完密码旧票还能用 8 小时"划算。
+
 ## 6. 验收
 
 ### 6.1 单元测试
@@ -305,15 +330,18 @@ HR 指派 ───────────────────────�
 cd backend && mvn test
 ```
 
-30 个用例，1.7 秒跑完：
+46 个用例，约 2 秒跑完：
 
 | 测试类 | 用例 | 覆盖什么 |
 |---|---|---|
 | `ScoreCalculatorTest` | 15 | 学历 4 档梯形、年限「差 2 年归零」那条线、技能覆盖率、别名归一、空岗位要求、空画像 |
 | `CalibrationSimilarityTest` | 10 | jaccard / 年限接近度 / 学历匹配 / 余弦，含空集、维度不匹配、零向量 |
 | `ConversationStoreTest` | 5 | Redis 挂掉时的进程内兜底、3 轮裁剪、多实例共享 |
+| `JwtServiceTest` | 11 | 签发/解析往返、角色与版本号、换密钥拒签、篡改被拒、过期被拒、缺 exp 被拒、无版本按 0、垃圾串、短密钥启动即失败、TTL 下限 |
+| `AuthServiceTest` | 5 | 旧密码错时**绝不写库**、新旧密码相同被拒、禁用账号不能改、账号不存在、成功路径 |
 
-不起 Spring 上下文——三个被测对象都能直接 `new`，所以比启动容器快两个数量级。
+不起 Spring 上下文——五个被测对象都能直接 `new`，所以比启动容器快两个数量级。
+`AuthServiceTest` 需要手动初始化一次 MyBatis-Plus 的实体元数据缓存（lambda wrapper 要靠它翻译列名）。
 
 > 写这批测试时抓到过一个真错误：我把「画像为空」的断言写成了「学历按不限给满分」，
 > 而实际代码是「拿不到档位就按不满足算 0 分」。测试红了才发现自己对这段逻辑的理解是错的。
@@ -346,3 +374,7 @@ python scripts/acceptance_test.py
   目前没有做"岗位变更则失效"的联动，改岗位后需要手动删 `match:semantic:*` 或等 TTL 过期。
 - `ai_call_log` 里的 `cost_ms` 是消费端测的端到端耗时（含读文件、网络、Schema 重试），
   不是纯 LLM 推理时间；两者会差几百毫秒。
+- 改密码会让该用户**所有**已登录设备失效（含发起修改的当前会话）。多设备同时在线时，
+  其他设备下一次请求会收到 401 并跳登录页——这是预期行为，不是 bug。
+- 没有做"登录失败次数限制"。账号锁定需要额外的计数与解锁流程，本项目用 Nginx 限流或
+  后续在 `AuthService` 里加 Redis 计数器都行，不影响现有逻辑。
