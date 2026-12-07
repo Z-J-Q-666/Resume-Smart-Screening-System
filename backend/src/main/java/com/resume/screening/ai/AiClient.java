@@ -38,7 +38,21 @@ public class AiClient {
     /** model / promptVersion 由 Python 侧随响应带回，落进 ai_call_log，是评估对比的锚点 */
     public record ExtractOutcome(String rawText, String profileJson, int costMs,
                                  int promptTokens, int completionTokens,
-                                 String model, String promptVersion) {
+                                 String model, String promptVersion,
+                                 List<PageText> pages) {
+    }
+
+    /** 一页原文。页码从 1 开始，0 表示未知 */
+    public record PageText(int page, String text) {
+    }
+
+    /** 原文问答命中的片段 */
+    public record AskSource(int chunkIndex, int page, String text, double score) {
+    }
+
+    /** 一次简历问答的结果 */
+    public record AskOutcome(String answer, List<AskSource> sources, int costMs,
+                             int promptTokens, int completionTokens, String model) {
     }
 
     public record MatchOutcome(int semanticScore, String reason, int costMs,
@@ -89,6 +103,10 @@ public class AiClient {
             throw AiException.schemaViolation("AI 服务未返回 profile");
         }
         JsonNode tokens = data.path("tokens");
+        List<PageText> pages = new ArrayList<>();
+        for (JsonNode p : data.path("pages")) {
+            pages.add(new PageText(p.path("page").asInt(0), p.path("text").asText("")));
+        }
         return new ExtractOutcome(
                 data.path("rawText").asText(""),
                 profileJson,
@@ -96,7 +114,8 @@ public class AiClient {
                 tokens.path("prompt").asInt(0),
                 tokens.path("completion").asInt(0),
                 data.path("model").asText("unknown"),
-                data.path("promptVersion").asText("unknown")
+                data.path("promptVersion").asText("unknown"),
+                pages
         );
     }
 
@@ -232,6 +251,53 @@ public class AiClient {
         return out;
     }
 
+    // ---------------------------------------------------------------- index / ask
+
+    /** 给一份简历建原文索引（RAG 的写入侧）。返回切片数。 */
+    public int index(long resumeId, List<PageText> pages) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("resume_id", resumeId);
+        payload.put("pages", pages.stream()
+                .map(p -> Map.of("page", p.page(), "text", p.text() == null ? "" : p.text()))
+                .toList());
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Envelope env = post(props.getAi().getBaseUrl() + "/index", new HttpEntity<>(payload, headers));
+        ensureOk(env);
+        return env.data().path("chunks").asInt(0);
+    }
+
+    /** 基于简历原文回答问题（RAG 的读侧）。 */
+    public AskOutcome ask(long resumeId, String question) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("resume_id", resumeId);
+        payload.put("question", question);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Envelope env = post(props.getAi().getBaseUrl() + "/ask", new HttpEntity<>(payload, headers));
+        ensureOk(env);
+
+        JsonNode data = env.data();
+        List<AskSource> sources = new ArrayList<>();
+        for (JsonNode s : data.path("sources")) {
+            sources.add(new AskSource(
+                    s.path("chunkIndex").asInt(0),
+                    s.path("page").asInt(0),
+                    s.path("text").asText(""),
+                    s.path("score").asDouble(0)));
+        }
+        JsonNode tokens = data.path("tokens");
+        return new AskOutcome(
+                data.path("answer").asText(""),
+                sources,
+                data.path("costMs").asInt(0),
+                tokens.path("prompt").asInt(0),
+                tokens.path("completion").asInt(0),
+                data.path("model").asText("unknown"));
+    }
+
     // ------------------------------------------------------------------ internal
 
     private Envelope post(String url, HttpEntity<?> entity) {
@@ -265,6 +331,8 @@ public class AiClient {
             case 2003 -> throw AiException.schemaViolation(msg);
             // 2004：向量化未配置。不是错误，调用方应该降级而不是判失败
             case 2004 -> throw new AiException(2004, msg, false);
+            // 3001：向量库没配/没起来。同样不是失败，前端提示"未建立索引"
+            case 3001 -> throw AiException.ragUnavailable(msg);
             case 1001 -> throw new AiException(1001, msg, false);
             default -> throw AiException.llmFailure(msg);
         }

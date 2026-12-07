@@ -2,6 +2,7 @@ package com.resume.screening.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.resume.screening.ai.AiClient;
 import com.resume.screening.cache.ResumeStatusCache;
 import com.resume.screening.cache.UploadRateLimiter;
 import com.resume.screening.common.BizException;
@@ -45,6 +46,7 @@ public class ResumeService {
     private final AppProperties props;
     private final Json json;
     private final TransactionTemplate txTemplate;
+    private final AiClient aiClient;
 
     // ------------------------------------------------------------------ 上传
 
@@ -160,6 +162,21 @@ public class ResumeService {
         return new Views.ResumeDetailView(r.getId(), r.getCandidateName(), r.getPhone(), r.getEmail(),
                 r.getFileName(), r.getStatus(), r.getErrorMsg(), r.getCostMs(), r.getCreatedAt(),
                 json.read(r.getParsedJson()));
+    }
+
+    /**
+     * 基于简历原文回答一个问题。
+     *
+     * <p>和「画像摘要」的区别：画像被 LLM 压缩过，QPS、项目名这类细节会丢；
+     * 这里检索的是 PDF 原文片段，答得更准，也能带出页码让人核对。
+     */
+    public Views.AskView ask(long id, String question) {
+        require(id);
+        AiClient.AskOutcome out = aiClient.ask(id, question);
+        List<Views.AskSourceView> sources = out.sources().stream()
+                .map(s -> new Views.AskSourceView(s.chunkIndex(), s.page(), s.text(), s.score()))
+                .toList();
+        return new Views.AskView(out.answer(), sources);
     }
 
     public Views.PageView<Views.ResumeListItem> list(long page, long size, String status) {

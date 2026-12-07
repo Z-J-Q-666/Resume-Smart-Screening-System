@@ -23,6 +23,11 @@ class Settings:
     EMBED_API_KEY: str = os.getenv("EMBED_API_KEY", "")
     EMBED_MODEL: str = os.getenv("EMBED_MODEL", "")
 
+    # 向量库（简历原文问答）。容器里跑时用 http://host.docker.internal:19530
+    MILVUS_URI: str = os.getenv("MILVUS_URI", "http://127.0.0.1:19530")
+    MILVUS_COLLECTION: str = os.getenv("MILVUS_COLLECTION", "resume_chunks")
+    RAG_TOP_K: int = int(os.getenv("RAG_TOP_K", "5"))
+
     RESOURCES_DIR: Path = BASE_DIR / "resources"
 
 

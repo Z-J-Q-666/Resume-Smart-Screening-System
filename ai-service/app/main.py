@@ -13,14 +13,15 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.responses import JSONResponse
 
-from . import embedding
+from . import embedding, rag_store
 from .chat_chain import chat_once
 from .config import settings
 from .extract_chain import PROMPT_VERSION as EXTRACT_PROMPT_VERSION, extract_profile
 from .llm import LLMFailure, SchemaViolation
 from .match_chain import PROMPT_VERSION as MATCH_PROMPT_VERSION, match_profile
 from .pdf_reader import NoTextLayerError, extract_text
-from .schemas import ChatRequest, EmbedRequest, MatchRequest
+from .rag_chain import ask_resume
+from .schemas import AskRequest, ChatRequest, EmbedRequest, IndexRequest, MatchRequest
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,6 +36,8 @@ E_LLM_FAILURE = 2002
 E_SCHEMA_VIOLATION = 2003
 # 2004 不是"失败"，是"没配"。Java 侧收到它应该降级到本地相似度，而不是判失败
 E_NO_EMBEDDING = 2004
+# 3001 向量库不可用（没配 / 没起来）。同样不是"失败"，Java 侧提示"未建立索引"
+E_RAG_UNAVAILABLE = 3001
 E_BAD_REQUEST = 1001
 
 MAX_PDF_BYTES = 10 * 1024 * 1024
@@ -79,6 +82,9 @@ def health():
             # 向量化是否可用。false 时 Java 会自动降级，不影响打分
             "embeddingAvailable": embedding.available(),
             "embeddingModel": embedding.model_name(),
+            # 原文问答（RAG）是否可用。只报配置齐全程度，不在这里探连接
+            "ragAvailable": rag_store.available(),
+            "ragCollection": settings.MILVUS_COLLECTION,
         },
     }
 
@@ -97,7 +103,7 @@ async def extract(file: UploadFile = File(...)):
         return fail(E_BAD_REQUEST, "文件不是有效的 PDF")
 
     try:
-        raw_text, page_count = extract_text(content)
+        raw_text, page_count, pages_text = extract_text(content)
     except NoTextLayerError as e:
         logger.warning("无文本层 file=%s", filename)
         return fail(E_NO_TEXT_LAYER, str(e))
@@ -128,6 +134,8 @@ async def extract(file: UploadFile = File(...)):
         {
             "rawText": raw_text,
             "pageCount": page_count,
+            # 每页原文：Java 侧调 /index 时原样传回，切片才能标出「第几页」
+            "pages": [{"page": i + 1, "text": t} for i, t in enumerate(pages_text)],
             "profile": profile.model_dump(),
             "costMs": cost_ms,
             "tokens": tokens,
@@ -222,4 +230,73 @@ def chat(req: ChatRequest):
             for c in result.tool_calls
         ],
         "finishReason": result.finish_reason,
+    })
+
+
+# ---------------------------------------------------------------- 原文索引与问答（RAG）
+
+def _embed_batched(texts: list[str], batch: int = 64) -> list[list[float]]:
+    """/embed 单次最多 64 条，这里分批，避免一份长简历一次塞太多。"""
+    out: list[list[float]] = []
+    for i in range(0, len(texts), batch):
+        out.extend(embedding.embed_texts(texts[i:i + batch]))
+    return out
+
+
+@app.post("/index")
+def index_resume(req: IndexRequest):
+    """给一份简历建立原文索引。重复调用会覆盖旧索引（先删后插）。"""
+    if not rag_store.available():
+        return fail(E_RAG_UNAVAILABLE, "未配置向量库（MILVUS_URI / EMBED_*）")
+
+    pages = [p.model_dump() for p in req.pages]
+    if not pages and req.raw_text:
+        pages = [{"page": 0, "text": req.raw_text}]
+    if not pages:
+        return fail(E_BAD_REQUEST, "pages 与 rawText 都为空")
+
+    chunks = rag_store.split_pages(pages)
+    if not chunks:
+        return fail(E_BAD_REQUEST, "没有可索引的文本片段")
+    if len(chunks) > rag_store.MAX_CHUNKS:
+        logger.warning("切片过多，截断 resumeId=%s chunks=%s", req.resume_id, len(chunks))
+        chunks = chunks[: rag_store.MAX_CHUNKS]
+
+    try:
+        vectors = _embed_batched([c["text"] for c in chunks])
+        n = rag_store.upsert_resume(req.resume_id, chunks, vectors)
+    except (rag_store.RagUnavailable, embedding.EmbeddingUnavailable) as e:
+        return fail(E_RAG_UNAVAILABLE, str(e))
+    except Exception as e:
+        logger.error("索引失败 resumeId=%s err=%s", req.resume_id, e)
+        return fail(E_LLM_FAILURE, f"索引失败：{type(e).__name__}: {e}")
+
+    logger.info("索引完成 resumeId=%s chunks=%s dim=%s", req.resume_id, n, len(vectors[0]))
+    return ok({"resumeId": req.resume_id, "chunks": n, "dim": len(vectors[0])})
+
+
+@app.post("/ask")
+def ask(req: AskRequest):
+    """基于简历原文回答问题。只检索这一份简历的片段，不跨简历。"""
+    if not (req.question or "").strip():
+        return fail(E_BAD_REQUEST, "问题为空")
+    if not rag_store.available():
+        return fail(E_RAG_UNAVAILABLE, "未配置向量库")
+
+    try:
+        result, tokens = ask_resume(req.resume_id, req.question.strip(), settings.RAG_TOP_K)
+    except (rag_store.RagUnavailable, embedding.EmbeddingUnavailable) as e:
+        return fail(E_RAG_UNAVAILABLE, str(e))
+    except LLMFailure as e:
+        return fail(E_LLM_FAILURE, str(e))
+    except Exception as e:
+        logger.error("简历问答失败 resumeId=%s err=%s", req.resume_id, e)
+        return fail(E_LLM_FAILURE, f"问答失败：{type(e).__name__}: {e}")
+
+    return ok({
+        "answer": result["answer"],
+        "sources": result["sources"],
+        "costMs": result["costMs"],
+        "tokens": tokens,
+        "model": settings.LLM_MODEL,
     })

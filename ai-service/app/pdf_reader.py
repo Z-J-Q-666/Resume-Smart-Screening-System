@@ -21,21 +21,28 @@ def _clean(text: str) -> str:
     return text.strip()
 
 
-def extract_text(stream: BinaryIO | bytes) -> tuple[str, int]:
-    """返回 (全文, 页数)；无文本层抛 NoTextLayerError。"""
+def extract_text(stream: BinaryIO | bytes) -> tuple[str, int, list[str]]:
+    """返回 (全文, 页数, 每页文本)；无文本层抛 NoTextLayerError。
+
+    每页单独返回是为了 RAG 切片时能标出「这段来自第几页」——
+    合并成全文后就再也分不出来了。
+    """
     if isinstance(stream, (bytes, bytearray)):
         stream = io.BytesIO(stream)
 
     chunks: list[str] = []
+    pages_text: list[str] = []
     page_count = 0
     with pdfplumber.open(stream) as pdf:
         page_count = len(pdf.pages)
         for page in pdf.pages:
             try:
-                chunks.append(page.extract_text() or "")
+                t = page.extract_text() or ""
             except Exception:
                 # 单页失败不影响其它页
-                continue
+                t = ""
+            pages_text.append(t)
+            chunks.append(t)
 
     text = _clean("\n".join(chunks))
 
@@ -48,4 +55,4 @@ def extract_text(stream: BinaryIO | bytes) -> tuple[str, int]:
     if len(text) < settings.MIN_TEXT_CHARS:
         raise NoTextLayerError("未检测到文本层，请上传文本型 PDF")
 
-    return text, page_count
+    return text, page_count, pages_text

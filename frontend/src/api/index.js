@@ -69,6 +69,8 @@ export const resumeApi = {
   detail: (id) => http.get(`/resumes/${id}`),
   status: (id) => http.get(`/resumes/${id}/status`),
   retry: (id) => http.post(`/resumes/${id}/retry`),
+  /** 就这份简历的原文提问：后端走 RAG（切片检索 + 生成），一次几十秒也可能 */
+  ask: (id, question) => http.post(`/resumes/${id}/ask`, { question }),
   upload: (file, onProgress) => {
     const form = new FormData()
     form.append('file', file)

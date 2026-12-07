@@ -122,6 +122,43 @@ class EmbedRequest(BaseModel):
     texts: list[str] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------- 简历原文问答（RAG）
+# 索引与检索都按 resume_id 隔离：一次查询只能看到指定简历的片段，
+# 否则 HR 问 A 的简历会检索到 B 的项目经历，属于数据越权。
+
+
+class PageText(BaseModel):
+    """一页的原文。页码从 1 开始，0 表示未知（例如只有全文字符串时）。"""
+
+    page: int = 0
+    text: str = ""
+
+
+class IndexRequest(BaseModel):
+    resume_id: int
+    # 优先用 pages（能标出片段来自第几页）；为空时退回 raw_text 整体切
+    pages: list[PageText] = Field(default_factory=list)
+    raw_text: str = ""
+
+
+class AskRequest(BaseModel):
+    resume_id: int
+    question: str
+
+
+class AskSource(BaseModel):
+    chunkIndex: int
+    page: int
+    text: str
+    score: float
+
+
+class AskResult(BaseModel):
+    answer: str
+    sources: list[AskSource] = Field(default_factory=list)
+    costMs: int = 0
+
+
 # ---------------------------------------------------------------- 带工具的对话
 # Agent 循环放在 Java 侧：Python 只负责"给模型一段对话 + 工具清单，返回模型想干什么"。
 # 这样 AI 服务保持无状态，工具执行（查库）留在业务层，可测试、可审计。

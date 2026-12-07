@@ -184,6 +184,32 @@
         </el-timeline-item>
       </el-timeline>
       <div v-else class="muted">未抽取到工作经历</div>
+
+      <h4 style="margin: 24px 0 8px; font-size: 14px">问这份简历</h4>
+      <div class="muted" style="margin-bottom: 8px; font-size: 12px">
+        基于 PDF 原文检索回答，比画像摘要更准。例：带过几个人？做过什么量级的系统？
+      </div>
+      <div style="display: flex; gap: 8px">
+        <el-input
+          v-model="askQuestion"
+          placeholder="比如：这个项目用了什么消息队列？"
+          maxlength="300"
+          @keyup.enter="doAsk"
+        />
+        <el-button type="primary" :loading="asking" @click="doAsk">提问</el-button>
+      </div>
+      <div
+        v-if="askResult"
+        style="margin-top: 12px; padding: 12px; background: #f6f8fb; border-radius: 6px"
+      >
+        <div style="line-height: 1.8; white-space: pre-wrap">{{ askResult.answer }}</div>
+        <div v-if="askResult.sources?.length" class="muted" style="margin-top: 10px; font-size: 12px">
+          依据片段：
+          <span v-for="(s, i) in askResult.sources" :key="i" style="margin-right: 8px">
+            #{{ s.chunkIndex + 1 }}<span v-if="s.page">（第 {{ s.page }} 页）</span>
+          </span>
+        </div>
+      </div>
     </div>
     <div v-else class="empty">暂无档案</div>
   </el-drawer>
@@ -237,6 +263,11 @@ const polling = ref(false)
 const profileVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
+
+// 「问这份简历」：答案基于原文检索，不属于画像本身，单独存
+const askQuestion = ref('')
+const asking = ref(false)
+const askResult = ref(null)
 const current = ref(null)
 
 const assignVisible = ref(false)
@@ -360,10 +391,27 @@ async function openProfile(row) {
   detail.value = null
   detailLoading.value = true
   profileVisible.value = true
+  // 换人就把上一轮的问答清掉，避免张冠李戴
+  askQuestion.value = ''
+  askResult.value = null
   try {
     detail.value = await resumeApi.detail(row.id)
   } finally {
     detailLoading.value = false
+  }
+}
+
+async function doAsk() {
+  const q = askQuestion.value.trim()
+  if (!q || !current.value?.id || asking.value) return
+  asking.value = true
+  askResult.value = null
+  try {
+    askResult.value = await resumeApi.ask(current.value.id, q)
+  } catch (e) {
+    // 拦截器已经弹过提示，这里只需要恢复按钮
+  } finally {
+    asking.value = false
   }
 }
 

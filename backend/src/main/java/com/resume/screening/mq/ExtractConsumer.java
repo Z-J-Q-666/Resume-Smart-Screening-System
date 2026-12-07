@@ -149,6 +149,9 @@ public class ExtractConsumer implements InitializingBean {
                 resumeMapper.markExtracted(resumeId, outcome.profileJson(), outcome.rawText(),
                         costMs, outcome.promptVersion(), name, phone, email);
 
+                // 建原文索引，给「就这份简历提问」用。失败只记日志，不影响解析结果
+                indexQuietly(resumeId, outcome.pages());
+
                 logExtractCall(resumeId, outcome, costMs);
 
                 statusCache.put(resumeId, ResumeStatus.EXTRACTED.name(), null, name);
@@ -214,6 +217,24 @@ public class ExtractConsumer implements InitializingBean {
             }
         }
         return promoted;
+    }
+
+    /**
+     * 建原文索引（RAG 写入侧）。
+     *
+     * <p>索引是附加能力：失败不能把简历判失败，最多是「问这份简历」用不了。
+     * 所以这里吞掉所有异常，只记 warn。
+     */
+    private void indexQuietly(long resumeId, List<AiClient.PageText> pages) {
+        if (pages == null || pages.isEmpty()) {
+            return;
+        }
+        try {
+            int chunks = aiClient.index(resumeId, pages);
+            log.info("原文索引完成 resumeId={} chunks={}", resumeId, chunks);
+        } catch (Exception e) {
+            log.warn("原文索引失败（不影响解析）resumeId={} err={}", resumeId, e.getMessage());
+        }
     }
 
     /** 解析彻底失败：简历判 FAILED，等它的投递记录也一并判失败 */

@@ -7,3 +7,7 @@ python-dotenv>=1.0
 pdfplumber>=0.11
 langchain>=0.3
 langchain-openai>=0.2
+
+# 向量库（简历原文问答的检索层）。版本与服务端对齐：Milvus 2.6.x → pymilvus 2.6.x
+pymilvus>=2.6,<2.7
+

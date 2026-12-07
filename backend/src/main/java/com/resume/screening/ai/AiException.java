@@ -27,4 +27,12 @@ public class AiException extends RuntimeException {
     public static AiException schemaViolation(String msg) {
         return new AiException(2003, msg, false);
     }
+
+    /**
+     * 3001 向量库不可用（未配置 / 未启动）。
+     * 不是「失败」而是「这项能力没开」——重试无意义，前端应提示"未建立原文索引"。
+     */
+    public static AiException ragUnavailable(String msg) {
+        return new AiException(3001, msg, false);
+    }
 }
