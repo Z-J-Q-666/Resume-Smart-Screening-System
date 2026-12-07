@@ -1,0 +1,12 @@
+# Milvus 用户配置：覆盖镜像内 /milvus/configs/milvus.yaml 的同名项。
+#
+# 现在全部走默认值。要改什么在这里加，例如：
+#
+# common:
+#   security:
+#     authorizationEnabled: false
+#
+# 或者调小日志级别：
+#
+# log:
+#   level: warn

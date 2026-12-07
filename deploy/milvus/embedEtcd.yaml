@@ -1,0 +1,11 @@
+# embedded etcd 的启动参数（Milvus 单机模式）
+#
+# 这份是官方 standalone 的默认值，改之前先确认知道后果：
+#   quota-backend-bytes 调小会让 etcd 更早触发告警；
+#   auto-compaction 关掉会让 WAL 一直涨。
+
+listen-client-urls: http://127.0.0.1:2379
+advertise-client-urls: http://127.0.0.1:2379
+quota-backend-bytes: 4294967296
+auto-compaction-mode: revision
+auto-compaction-retention: '1000'

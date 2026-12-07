@@ -1,0 +1,42 @@
+# Milvus 单机版（standalone + embedded etcd + local storage）
+#
+# 只为本机开发/演示用，不要拿去生产：
+#   - embedded etcd 是官方明确不推荐上生产的模式
+#   - local storage 意味着向量和元数据都在同一个卷里，坏了一起坏
+#
+# 数据落在 Docker 命名卷 milvus-data 里（WSL2 虚拟磁盘），
+# 不碰 Windows 文件系统，避免网盘同步/权限/大小写语义带来的问题。
+
+name: milvus-dev
+
+services:
+  milvus:
+    image: milvusdb/milvus:v2.6.7
+    container_name: milvus-standalone
+    command: ["milvus", "run", "standalone"]
+    environment:
+      DEPLOY_MODE: STANDALONE
+      ETCD_USE_EMBED: "true"
+      ETCD_DATA_DIR: /var/lib/milvus/etcd
+      ETCD_CONFIG_PATH: /milvus/configs/embedEtcd.yaml
+      COMMON_STORAGETYPE: local
+    volumes:
+      # 数据和元数据都在这一个卷里
+      - milvus-data:/var/lib/milvus
+      # 配置文件只读挂载；放项目里跟代码一起版本管理
+      - ./embedEtcd.yaml:/milvus/configs/embedEtcd.yaml:ro
+      - ./user.yaml:/milvus/configs/user.yaml:ro
+    ports:
+      - "19530:19530"   # gRPC / SDK 入口
+      - "9091:9091"     # metrics 与 /healthz
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      timeout: 20s
+      start_period: 90s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  milvus-data:
+    name: milvus-data

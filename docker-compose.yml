@@ -236,6 +236,11 @@ services:
       EMBED_BASE_URL: ${EMBED_BASE_URL:-}
       EMBED_API_KEY: ${EMBED_API_KEY:-}
       EMBED_MODEL: ${EMBED_MODEL:-}
+      # 向量库（简历原文问答）。Milvus 在独立的 compose（deploy/milvus）里跑，
+      # 容器内访问宿主机端口要用 host.docker.internal，不能用 127.0.0.1
+      MILVUS_URI: ${MILVUS_URI:-http://host.docker.internal:19530}
+      MILVUS_COLLECTION: ${MILVUS_COLLECTION:-resume_chunks}
+      RAG_TOP_K: ${RAG_TOP_K:-5}
     healthcheck:
       # 用 Python 自己发一个 HTTP 请求打 /health，200 即健康。
       # 不用 curl 是因为 slim 镜像里没有 curl
