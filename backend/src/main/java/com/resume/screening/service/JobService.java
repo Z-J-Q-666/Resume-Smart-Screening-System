@@ -83,6 +83,7 @@ public class JobService {
             var stat = statMap.get(j.getId());
             records.add(toView(j,
                     stat == null ? 0L : stat.getApplicationCount(),
+                    stat == null ? 0L : stat.getScoredCount(),
                     stat == null || stat.getAvgScore() == null
                             ? null : stat.getAvgScore().setScale(2, RoundingMode.HALF_UP)));
         }
@@ -92,8 +93,9 @@ public class JobService {
     public Views.JobView detail(long id) {
         Job job = require(id);
         long count = applicationMapper.countByJobId(id);
+        long scored = applicationMapper.scoredCountByJobId(id);
         BigDecimal avg = applicationMapper.avgScoreByJobId(id);
-        return toView(job, count, avg == null ? null : avg.setScale(2, RoundingMode.HALF_UP));
+        return toView(job, count, scored, avg == null ? null : avg.setScale(2, RoundingMode.HALF_UP));
     }
 
     public Job require(long id) {
@@ -153,9 +155,9 @@ public class JobService {
         return new ArrayList<>(unique.values());
     }
 
-    private Views.JobView toView(Job j, Long count, BigDecimal avg) {
+    private Views.JobView toView(Job j, Long count, Long scoredCount, BigDecimal avg) {
         return new Views.JobView(j.getId(), j.getTitle(), j.getDepartment(), j.getEducationReq(),
                 j.getExpYearsReq(), json.toStringList(j.getMustSkills()), json.toStringList(j.getPlusSkills()),
-                j.getJdText(), j.getStatus(), j.getCreatedAt(), j.getUpdatedAt(), count, avg);
+                j.getJdText(), j.getStatus(), j.getCreatedAt(), j.getUpdatedAt(), count, scoredCount, avg);
     }
 }

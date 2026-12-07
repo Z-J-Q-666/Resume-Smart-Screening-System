@@ -200,7 +200,7 @@ public class ApplicationService {
             if (row == null) {
                 continue;
             }
-            all.add(new Views.JobTopItem(rid, row.getCandidateName(), row.getDegree(),
+            all.add(new Views.JobTopItem(row.getId(), rid, row.getCandidateName(), row.getDegree(),
                     row.getTotalYears(), row.getScore(), levelOf(row.getSemanticScore()), source));
         }
 

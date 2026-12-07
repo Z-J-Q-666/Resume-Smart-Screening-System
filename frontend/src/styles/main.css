@@ -336,6 +336,105 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------------------------------------------------------------- 看板 TOP 3 */
+.top-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.top-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.top-card:hover {
+  border-color: var(--accent);
+  box-shadow: 0 6px 18px rgba(47, 107, 255, 0.12);
+  transform: translateY(-1px);
+}
+
+.top-card.first {
+  border-color: #e6c979;
+  background: linear-gradient(180deg, #fffdf5, #fff);
+}
+
+.top-card .rank {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: #eef2f9;
+  color: var(--text-sub);
+}
+
+.top-card.first .rank {
+  background: #f5d778;
+  color: #7a5200;
+}
+
+.top-card:nth-child(2) .rank {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.top-card:nth-child(3) .rank {
+  background: #f0e1d1;
+  color: #8a5a2b;
+}
+
+.top-card .who {
+  flex: 1;
+  min-width: 0;
+}
+
+.top-card .who .n {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-card .who .m {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+.top-card .sc {
+  flex: none;
+  text-align: right;
+}
+
+.top-card .sc .v {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-card .sc .l {
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.lv-high { color: var(--good); }
+.lv-partial { color: var(--warn); }
+.lv-none { color: var(--text-sub); }
+
 .link-cell {
   color: var(--accent);
   cursor: pointer;

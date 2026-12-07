@@ -26,6 +26,8 @@ public final class Views {
                           LocalDateTime createdAt,
                           LocalDateTime updatedAt,
                           Long applicationCount,
+                          /** 已打分的数量。avgScore 只代表这些人，不是全部投递 */
+                          Long scoredCount,
                           BigDecimal avgScore) {
     }
 
@@ -50,6 +52,16 @@ public final class Views {
                                    Integer costMs,
                                    LocalDateTime createdAt,
                                    JsonNode profile) {
+    }
+
+    /**
+     * 简历原文问答。sources 是命中的片段，带页码和相似度——
+     * 让 HR 能核对「这个结论是从哪段原文来的」，也是防幻觉的最后一道。
+     */
+    public record AskView(String answer, List<AskSourceView> sources) {
+    }
+
+    public record AskSourceView(int chunkIndex, int page, String text, double score) {
     }
 
     public record ResumeListItem(Long id,
@@ -143,7 +155,8 @@ public final class Views {
     public record PageView<T>(long total, long page, long size, List<T> records) {
     }
 
-    public record JobTopItem(Long resumeId,
+    public record JobTopItem(Long applicationId,
+                             Long resumeId,
                              String candidateName,
                              String degree,
                              BigDecimal totalYears,

@@ -43,6 +43,29 @@
         </div>
       </div>
 
+      <!-- TOP 3：走 Redis 排行榜，和下面表格的深分页查询是两条路 -->
+      <div v-if="topList.length" class="top-cards">
+        <div
+          v-for="(c, i) in topList"
+          :key="c.applicationId"
+          class="top-card"
+          :class="{ first: i === 0 }"
+          @click="goTop(c)"
+        >
+          <div class="rank">{{ i + 1 }}</div>
+          <div class="who">
+            <div class="n">{{ c.candidateName || '未命名' }}</div>
+            <div class="m">{{ c.degree || '—' }} · {{ c.totalYears ?? '—' }} 年</div>
+          </div>
+          <div class="sc">
+            <div class="v" :class="scoreClass(c.score)">
+              {{ c.score != null ? Number(c.score).toFixed(1) : '—' }}
+            </div>
+            <div class="l" :class="levelClass(c.matchLevel)">{{ levelText(c.matchLevel) }}</div>
+          </div>
+        </div>
+      </div>
+
       <div class="panel">
         <div class="panel-title">
           <h3>候选人排名</h3>
@@ -63,7 +86,7 @@
               <el-option v-for="d in ['大专', '本科', '硕士', '博士']" :key="d" :label="d" :value="d"/>
             </el-select>
             <span v-if="topSource" class="skill-chip plus" style="font-size: 11px">
-              TOP20 走 {{ topSource === 'redis' ? 'Redis 排行榜' : 'MySQL 重建' }}
+              TOP 3 走 {{ topSource === 'redis' ? 'Redis 排行榜' : 'MySQL 重建' }}
             </span>
           </div>
         </div>
@@ -188,6 +211,7 @@ const loading = ref(false)
 const minScore = ref(null)
 const degree = ref('')
 const topSource = ref('')
+const topList = ref([])
 
 const jobs = computed(() => jobStore.jobs)
 
@@ -230,26 +254,30 @@ async function load() {
   if (!jobId.value) return
   loading.value = true
   try {
-    const data = await jobApi.board(jobId.value, {
-      page: page.value,
-      size: pageSize,
-      minScore: minScore.value ?? undefined,
-      degree: degree.value || undefined
-    })
+    // 表格和 TOP 3 走两条路，并行取
+    const [data] = await Promise.all([
+      jobApi.board(jobId.value, {
+        page: page.value,
+        size: pageSize,
+        minScore: minScore.value ?? undefined,
+        degree: degree.value || undefined
+      }),
+      loadTop()
+    ])
     records.value = data.records || []
     total.value = data.total || 0
-    loadTopTag()
   } finally {
     loading.value = false
   }
 }
 
-/** TOP 通道只是展示用的旁路，用来验证 Redis 排行榜确实在工作 */
-async function loadTopTag() {
+/** TOP 3 卡片：Redis ZSet 命中就直接返回，缺失时后端从 MySQL 重建 */
+async function loadTop() {
   try {
-    const top = await jobApi.top(jobId.value, 1)
-    topSource.value = top?.[0]?.source || ''
+    topList.value = await jobApi.top(jobId.value, 3)
+    topSource.value = topList.value[0]?.source || ''
   } catch (e) {
+    topList.value = []
     topSource.value = ''
   }
 }
@@ -276,6 +304,19 @@ function rankClass(i) {
 
 function goDetail(row) {
   router.push(`/applications/${row.applicationId}`)
+}
+
+function goTop(c) {
+  if (c?.applicationId) router.push(`/applications/${c.applicationId}`)
+}
+
+function levelText(l) {
+  if (!l) return '待打分'
+  return { HIGH: '高匹配', PARTIAL: '部分相关', NONE: '方向不符' }[l] || l
+}
+
+function levelClass(l) {
+  return { HIGH: 'lv-high', PARTIAL: 'lv-partial', NONE: 'lv-none' }[l] || 'lv-none'
 }
 
 /** 当前岗位的求职者投递页地址 */

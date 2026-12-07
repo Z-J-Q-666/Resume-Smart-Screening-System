@@ -55,8 +55,12 @@ public interface JobApplicationMapper extends BaseMapper<JobApplication> {
                                 @Param("highThreshold") int highThreshold,
                                 @Param("partialThreshold") int partialThreshold);
 
-    /** 岗位列表用：一次 GROUP BY 拿到所有岗位的投递数与均分 */    @Select("""
-            SELECT job_id AS jobId, COUNT(*) AS applicationCount, AVG(score) AS avgScore
+    /** 岗位列表用：一次 GROUP BY 拿到所有岗位的投递数、已打分数量与均分 */
+    @Select("""
+            SELECT job_id AS jobId,
+                   COUNT(*)     AS applicationCount,
+                   COUNT(score) AS scoredCount,
+                   AVG(score)   AS avgScore
               FROM job_application
              GROUP BY job_id
             """)
@@ -65,6 +69,10 @@ public interface JobApplicationMapper extends BaseMapper<JobApplication> {
     /** 岗位详情用：投递人数 */
     @Select("SELECT COUNT(*) FROM job_application WHERE job_id = #{jobId}")
     long countByJobId(@Param("jobId") Long jobId);
+
+    /** 岗位详情用：已打分的数量。COUNT(score) 会忽略 NULL，正好是已打分的条数 */
+    @Select("SELECT COUNT(score) FROM job_application WHERE job_id = #{jobId}")
+    long scoredCountByJobId(@Param("jobId") Long jobId);
 
     /**
      * Agent 工具用的检索。技能过滤刻意不放进 SQL：
@@ -152,7 +160,7 @@ public interface JobApplicationMapper extends BaseMapper<JobApplication> {
     /** TOP N 快速通道：按 resumeId 批量取展示信息 */
     @Select("""
             <script>
-            SELECT ja.resume_id, ja.score, r.candidate_name,
+            SELECT ja.id, ja.resume_id, ja.score, r.candidate_name,
                    JSON_UNQUOTE(JSON_EXTRACT(r.parsed_json, '$.education.degree')) AS degree,
                    CAST(JSON_UNQUOTE(JSON_EXTRACT(r.parsed_json, '$.total_years')) AS DECIMAL(5,1)) AS total_years
             FROM job_application ja

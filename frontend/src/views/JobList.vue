@@ -38,11 +38,15 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="投递 / 均分" width="96" align="center">
+        <el-table-column label="投递 / 已打分" width="120" align="center">
           <template #default="{ row }">
-            <b>{{ row.applicationCount ?? 0 }}</b>
-            <span class="muted"> / </span>
-            <span>{{ row.avgScore != null ? row.avgScore : '—' }}</span>
+            <div>
+              <b>{{ row.applicationCount ?? 0 }}/{{ row.scoredCount ?? 0 }}</b>
+              <span class="muted"> 已打分</span>
+            </div>
+            <div class="muted" style="font-size: 12px; margin-top: 2px">
+              均分 {{ row.avgScore != null ? row.avgScore : '—' }}
+            </div>
           </template>
         </el-table-column>
 
@@ -54,7 +58,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="状态" width="72" align="center">
+        <el-table-column label="状态" width="88" align="center">
           <template #default="{ row }">
             <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="light" round size="small">
               {{ row.status === 1 ? '开放' : '已关闭' }}
